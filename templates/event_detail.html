@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}{{ event.title if event else 'Evento' }} · Polymarket Sports{% endblock %}
+
+{% block content %}
+{% if error or not event %}
+<div class="empty-state card">
+    <div class="empty-icon">⚠️</div>
+    <h2>Evento no disponible</h2>
+    <p>{{ error or 'No se pudo cargar el evento.' }}</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Volver al dashboard</a>
+</div>
+{% else %}
+<nav class="breadcrumb">
+    <a href="{{ url_for('index') }}">Dashboard</a>
+    <span>/</span>
+    <span>{{ event.title }}</span>
+</nav>
+
+<section class="event-hero card">
+    <div class="event-hero-main">
+        {% if event.image %}
+        <img src="{{ event.image }}" alt="" class="event-hero-img">
+        {% endif %}
+        <div>
+            <div class="event-meta">
+                {% for tag in event.tags[:3] %}
+                <span class="tag">{{ tag }}</span>
+                {% endfor %}
+                {% if event.active %}
+                <span class="badge badge-live">Activo</span>
+                {% endif %}
+            </div>
+            <h1>{{ event.title }}</h1>
+            <p class="muted">Slug: {{ event.slug }}</p>
+            <div class="event-hero-metrics">
+                <div><span class="metric-label">Volumen</span><strong>${{ "{:,.0f}".format(event.volume) }}</strong></div>
+                <div><span class="metric-label">Liquidez</span><strong class="accent-blue">${{ "{:,.0f}".format(event.liquidity) }}</strong></div>
+                <div><span class="metric-label">24h</span><strong>${{ "{:,.0f}".format(event.volume_24hr) }}</strong></div>
+                <div><span class="metric-label">Mercados</span><strong>{{ event.markets_count }}</strong></div>
+            </div>
+        </div>
+    </div>
+    <a href="https://polymarket.com/event/{{ event.slug }}" target="_blank" rel="noopener" class="btn btn-primary">
+        Ver en Polymarket ↗
+    </a>
+</section>
+
+<div class="detail-layout">
+    <section class="card">
+        <div class="section-header">
+            <h2>Mercados del evento</h2>
+        </div>
+        {% if event.markets_detail %}
+        <div class="markets-list">
+            {% for market in event.markets_detail %}
+            <article class="market-row">
+                <div class="market-row-head">
+                    <h3>{{ market.question }}</h3>
+                    <span class="muted">${{ "{:,.0f}".format(market.volume) }} vol.</span>
+                </div>
+                <div class="outcome-bars">
+                    {% for outcome in market.outcomes %}
+                    {% set price = market.prices[loop.index0] if market.prices|length > loop.index0 else 0 %}
+                    <div class="outcome-bar">
+                        <div class="outcome-bar-label">
+                            <span>{{ outcome }}</span>
+                            <span>{{ (price * 100)|round(1) }}%</span>
+                        </div>
+                        <div class="outcome-bar-track">
+                            <div class="outcome-bar-fill {% if loop.index0 == 0 %}fill-green{% else %}fill-red{% endif %}" style="width: {{ (price * 100)|round(1) }}%"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="market-row-foot muted">
+                    Liquidez: ${{ "{:,.0f}".format(market.liquidity) }}
+                    {% if not market.enable_order_book %} · Sin order book{% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>Sin mercados asociados.</p></div>
+        {% endif %}
+    </section>
+
+    <section class="card" id="whale-analysis">
+        <div class="section-header">
+            <h2>🐋 Análisis de ballenas</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="reanalyze-btn">Reanalizar</button>
+        </div>
+
+        <div class="thresholds">
+            <label>Mín. orden ($)<input type="number" id="min-order" value="5000" min="0" step="500"></label>
+            <label>Mín. trade ($)<input type="number" id="min-trade" value="5000" min="0" step="500"></label>
+            <label>Mín. posición ($)<input type="number" id="min-position" value="20000" min="0" step="1000"></label>
+        </div>
+
+        <div id="whale-results">
+            {% if whale_analysis and whale_analysis.whale_findings %}
+            <p class="panel-sub">{{ whale_analysis.whale_findings|length }} hallazgos detectados</p>
+            <div class="whale-findings-list">
+                {% for finding in whale_analysis.whale_findings %}
+                <article class="whale-finding {% if finding.size >= 50000 %}whale-mega{% endif %}">
+                    <div class="whale-finding-top">
+                        <span class="finding-type">{{ finding.type }}</span>
+                        <span class="whale-amount">{{ finding.size_fmt }}</span>
+                    </div>
+                    <p class="finding-label">{{ finding.label }}</p>
+                    <p class="muted">{{ finding.market }}</p>
+                    {% if finding.trader or finding.wallet %}
+                    <p class="whale-trader">{{ finding.trader or finding.wallet }}</p>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state compact">
+                <p>No se detectaron ballenas con los umbrales actuales.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if whale_analysis and whale_analysis.errors %}
+        <div class="alert alert-error">
+            {% for err in whale_analysis.errors %}{{ err }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    window.EVENT_SLUG = {{ (event.slug if event else '')|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/event_detail.js') }}" defer></script>
+{% endblock %}

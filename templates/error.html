@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Error {{ code }} · Polymarket Sports{% endblock %}
+
+{% block content %}
+<div class="empty-state card">
+    <div class="empty-icon">{{ code }}</div>
+    <h2>{{ message }}</h2>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Ir al dashboard</a>
+</div>
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · Polymarket Sports{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div>
+        <p class="eyebrow">Monitor en tiempo real</p>
+        <h1>Mercados deportivos & actividad de ballenas</h1>
+        <p class="hero-sub">Eventos activos de Polymarket con volumen, liquidez y trades grandes filtrados.</p>
+    </div>
+    <div class="hero-stats">
+        <div class="stat-pill">
+            <span class="stat-label">Eventos</span>
+            <span class="stat-value" id="stat-events">{{ events|length }}</span>
+        </div>
+        <div class="stat-pill">
+            <span class="stat-label">Ballenas</span>
+            <span class="stat-value" id="stat-whales">{{ whale_trades|length }}</span>
+        </div>
+    </div>
+</section>
+
+<form class="filters card" id="filters-form" method="get" action="{{ url_for('index') }}">
+    <div class="filters-grid">
+        <label class="field">
+            <span>Buscar</span>
+            <input type="search" name="q" value="{{ filters.q }}" placeholder="Equipo, liga, evento…">
+        </label>
+
+        <label class="field">
+            <span>Deporte / categoría</span>
+            <select name="sport">
+                {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if filters.sport == cat.id %}selected{% endif %}>
+                    {{ cat.label }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="field">
+            <span>Ordenar por</span>
+            <select name="sort">
+                <option value="volume" {% if filters.sort == 'volume' %}selected{% endif %}>Volumen total</option>
+                <option value="liquidity" {% if filters.sort == 'liquidity' %}selected{% endif %}>Liquidez</option>
+                <option value="volume_24hr" {% if filters.sort == 'volume_24hr' %}selected{% endif %}>Volumen 24h</option>
+            </select>
+        </label>
+
+        <label class="field">
+            <span>Estado</span>
+            <select name="active">
+                <option value="true" {% if filters.active %}selected{% endif %}>Solo activos</option>
+                <option value="false" {% if not filters.active %}selected{% endif %}>Todos (incl. cerrados)</option>
+            </select>
+        </label>
+    </div>
+    <div class="filters-actions">
+        <button type="submit" class="btn btn-primary">Aplicar filtros</button>
+        <a href="{{ url_for('index') }}" class="btn btn-ghost">Limpiar</a>
+    </div>
+</form>
+
+<div class="dashboard-layout">
+    <section class="events-panel">
+        <div class="section-header">
+            <h2>Eventos deportivos</h2>
+            {% if events_error %}
+            <span class="badge badge-error">API con errores</span>
+            {% endif %}
+        </div>
+
+        {% if events_error %}
+        <div class="alert alert-error">{{ events_error }}</div>
+        {% endif %}
+
+        {% if events %}
+        <div class="events-grid" id="events-grid">
+            {% for event in events %}
+            <a href="{{ url_for('event_detail', slug=event.slug) }}" class="event-card card">
+                <div class="event-card-top">
+                    {% if event.image %}
+                    <img src="{{ event.image }}" alt="" class="event-thumb" loading="lazy">
+                    {% else %}
+                    <div class="event-thumb placeholder">⚽</div>
+                    {% endif %}
+                    <div class="event-meta">
+                        <span class="tag">{{ event.primary_tag }}</span>
+                        {% if event.active and not event.closed %}
+                        <span class="badge badge-live">Activo</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <h3 class="event-title">{{ event.title }}</h3>
+                <div class="event-metrics">
+                    <div>
+                        <span class="metric-label">Volumen</span>
+                        <span class="metric-value">${{ "{:,.0f}".format(event.volume) }}</span>
+                    </div>
+                    <div>
+                        <span class="metric-label">Liquidez</span>
+                        <span class="metric-value accent-blue">${{ "{:,.0f}".format(event.liquidity) }}</span>
+                    </div>
+                    <div>
+                        <span class="metric-label">24h</span>
+                        <span class="metric-value">${{ "{:,.0f}".format(event.volume_24hr) }}</span>
+                    </div>
+                </div>
+                <div class="event-footer">
+                    <span>{{ event.markets_count }} mercados</span>
+                    {% if event.top_prices %}
+                    <span class="price-chip">
+                        {% if event.top_prices|length > 0 %}{{ (event.top_prices[0] * 100)|round(1) }}%{% endif %}
+                    </span>
+                    {% endif %}
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state card">
+            <div class="empty-icon">📭</div>
+            <h3>Sin eventos</h3>
+            <p>No hay eventos que coincidan con los filtros actuales. Prueba otra categoría o desactiva "solo activos".</p>
+        </div>
+        {% endif %}
+    </section>
+
+    <aside class="whales-panel card" id="whales-panel">
+        <div class="section-header">
+            <h2>🐋 Actividad de ballenas</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="refresh-whales">↻</button>
+        </div>
+        <p class="panel-sub">Trades recientes por encima del umbral configurado.</p>
+
+        {% if whales_error %}
+        <div class="alert alert-error">{{ whales_error }}</div>
+        {% endif %}
+
+        <div class="whale-feed" id="whale-feed">
+            {% if whale_trades %}
+                {% for trade in whale_trades %}
+                <article class="whale-item {% if trade.cash_value >= 50000 %}whale-mega{% endif %}">
+                    <div class="whale-item-head">
+                        <span class="side-{{ trade.side|lower }}">{{ trade.side }}</span>
+                        <span class="whale-amount">{{ trade.cash_value_fmt }}</span>
+                    </div>
+                    <p class="whale-title">
+                        {% if trade.event_slug %}
+                        <a href="{{ url_for('event_detail', slug=trade.event_slug) }}">{{ trade.title }}</a>
+                        {% else %}
+                        {{ trade.title }}
+                        {% endif %}
+                    </p>
+                    <div class="whale-meta">
+                        <span>{{ trade.outcome }}</span>
+                        <span>@ {{ (trade.price * 100)|round(1) }}¢</span>
+                        <span>{{ trade.time_ago }}</span>
+                    </div>
+                    <div class="whale-trader">{{ trade.trader }}</div>
+                </article>
+                {% endfor %}
+            {% else %}
+            <div class="empty-state compact">
+                <p>No hay trades grandes recientes. Ajusta MIN_WHALE_TRADE_USD en .env.</p>
+            </div>
+            {% endif %}
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+{% endblock %}
